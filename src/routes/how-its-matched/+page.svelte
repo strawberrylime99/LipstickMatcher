@@ -98,11 +98,11 @@
 	</section>
 
 	<section class="panel" aria-labelledby="trust-title">
-		<h2 id="trust-title">Why this method feels consistent</h2>
+		<h2 id="trust-title">How to read your results</h2>
 		<ul>
-			<li>The process is deterministic and repeatable with similar photos.</li>
-			<li>Cheek-based sampling is used because it is less biased than lips or forehead alone.</li>
-			<li>You can inspect your sampled color, detected tone, and detected undertone before buying.</li>
+			<li>When you use two photos, each contributes equally. With three, two similar samples can outweigh an outlier.</li>
+			<li>If the samples disagree, try another set of photos in even daylight.</li>
+			<li>Change depth or undertone to explore different shades. Your changes stay in the current result and reset on the next upload.</li>
 		</ul>
 	</section>
 

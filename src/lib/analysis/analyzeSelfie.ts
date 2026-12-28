@@ -2,7 +2,6 @@ import type { AnalysisProgress, AnalysisResult, FaceApiModule } from './types';
 import { sampleFaceSkinTone } from './skinSampling';
 
 type ProgressHandler = (update: AnalysisProgress) => void;
-type DetectionInput = HTMLImageElement | HTMLCanvasElement;
 type AnalysisImageInput = HTMLImageElement | HTMLCanvasElement;
 
 const DETECTION_ATTEMPTS = [
@@ -105,19 +104,12 @@ function createEnhancedCanvas(
 	return canvas;
 }
 
-function getDetectionVariants(image: AnalysisImageInput) {
-	const sourceCanvas = drawSourceToCanvas(image);
-	return [
-		{ label: 'original', image: image as DetectionInput },
-		{
-			label: 'shadow_lift',
-			image: createEnhancedCanvas(sourceCanvas, { brightnessOffset: 16, contrast: 1.04 }) as DetectionInput
-		},
-		{
-			label: 'contrast_boost',
-			image: createEnhancedCanvas(sourceCanvas, { brightnessOffset: 6, contrast: 1.16 }) as DetectionInput
-		}
-	] as const;
+// Allocate enhanced images only after the unmodified photo failed.
+function* getDetectionVariants(image: AnalysisImageInput) {
+	yield { label: 'original', image };
+	const source = drawSourceToCanvas(image);
+	yield { label: 'shadow_lift', image: createEnhancedCanvas(source, { brightnessOffset: 16, contrast: 1.04 }) };
+	yield { label: 'contrast_boost', image: createEnhancedCanvas(source, { brightnessOffset: 6, contrast: 1.16 }) };
 }
 
 function getLargestFaceMatch<T extends { detection: { box: { width: number; height: number } } }>(
@@ -146,13 +138,16 @@ export async function analyzeSelfieImage(
 	let detectionVariant = 'original';
 	let detectionAttempts = 0;
 	let detectedFaceCount = 0;
-	const variants = getDetectionVariants(image);
+	let variantCount = 0;
 
-	for (const [variantIndex, variant] of variants.entries()) {
-		for (const attempt of DETECTION_ATTEMPTS) {
+	for (const variant of getDetectionVariants(image)) {
+		variantCount++;
+		// Keep the original full sweep. Try each enhanced image once at a moderate size.
+		const attempts = variantCount === 1 ? DETECTION_ATTEMPTS : [DETECTION_ATTEMPTS[1]];
+		for (const attempt of attempts) {
 			detectionAttempts += 1;
 			const variantSuffix =
-				variantIndex === 0 ? '' : ` (${variant.label.replace('_', ' ')} retry)`;
+				variantCount === 1 ? '' : ` (${variant.label.replace('_', ' ')} retry)`;
 			onProgress?.({ progress: attempt.progress, stage: `${attempt.stage}${variantSuffix}` });
 			const matches = await faceapi
 				.detectAllFaces(variant.image, new faceapi.TinyFaceDetectorOptions(attempt.options))
@@ -177,7 +172,7 @@ export async function analyzeSelfieImage(
 			'No face detected. Try a brighter, front-facing photo with your full face visible.',
 			{
 				detectionAttempts,
-				variantCount: variants.length
+				variantCount
 			}
 		);
 	}
@@ -200,7 +195,7 @@ export async function analyzeSelfieImage(
 	ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
 	onProgress?.({ progress: 70, stage: 'Sampling skin tone...' });
 
-	const rgb = sampleFaceSkinTone(ctx, resized.landmarks.positions, imageWidth, imageHeight);
+	const rgb = sampleFaceSkinTone(ctx, resized.landmarks.positions);
 	if (!rgb) {
 		throw new AnalysisPipelineError(
 			'skin_sampling_failed',

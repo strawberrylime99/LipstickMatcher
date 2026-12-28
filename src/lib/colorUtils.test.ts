@@ -33,6 +33,12 @@ describe('colorUtils', () => {
 		expect(getUndertone(226, 196, 202)).toBe('neutral');
 	});
 
+	it('avoids forcing a warm label on reddish cheeks under a mild color cast', () => {
+		expect(getUndertone(205, 151, 141)).toBe('neutral');
+		expect(getUndertone(184, 146, 145)).toBe('neutral');
+		expect(getUndertone(191, 127, 88)).toBe('warm');
+	});
+
 	it('returns a stable list of three recommended shades', () => {
 		expect(getBestMatchedShades(186, 140, 134)).toHaveLength(3);
 		expect(getBestMatchedShades(186, 140, 134)).toEqual(['warm nude', 'deep rose', 'rich coral']);

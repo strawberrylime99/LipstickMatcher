@@ -92,7 +92,7 @@ export function rgbToLab(r: number, g: number, b: number): [number, number, numb
 	return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
 }
 
-function getDepthNameFromRGB(r: number, g: number, b: number): ShadeDepth {
+export function getDepthNameFromRGB(r: number, g: number, b: number): ShadeDepth {
 	const [labLightness] = rgbToLab(r, g, b);
 	const [, , hslLightness] = rgbToHsl(r, g, b);
 	const brightness = ((0.299 * r + 0.587 * g + 0.114 * b) / 255) * 100;
@@ -103,10 +103,6 @@ function getDepthNameFromRGB(r: number, g: number, b: number): ShadeDepth {
 	if (depthScore >= 47) return 'medium';
 	if (depthScore >= 33) return 'tan';
 	return 'deep';
-}
-
-function getDepthIndexFromRGB(r: number, g: number, b: number): number {
-	return DEPTH_ORDER.indexOf(getDepthNameFromRGB(r, g, b));
 }
 
 function getToneVariantNumber(undertone: Undertone): 1 | 2 | 3 {
@@ -172,7 +168,6 @@ function getHueHarmonyScore(
 export function getUndertone(r: number, g: number, b: number): Undertone {
 	const [h, s, l] = rgbToHsl(r, g, b);
 	const [, aAxis, bAxis] = rgbToLab(r, g, b);
-	const warmth = (r - b) / 255;
 	const redness = (r - g) / 255;
 	const chroma = Math.hypot(aAxis, bAxis);
 	const undertoneBalance = bAxis - aAxis * 0.45;
@@ -185,12 +180,9 @@ export function getUndertone(r: number, g: number, b: number): Undertone {
 		return redness > 0.03 ? 'cool' : 'neutral';
 	}
 
-	if (
-		undertoneBalance >= 8 ||
-		((h >= 8 && h <= 50) && warmth > 0.025 && bAxis > 12)
-	) {
-		return 'warm';
-	}
+	// A reddish cheek can have an orange hue even when Lab shows little excess yellow.
+	// Keep the ambiguous band neutral instead of overriding it with a hue shortcut.
+	if (undertoneBalance >= 8) return 'warm';
 
 	if (
 		undertoneBalance <= 1.5 ||
@@ -220,12 +212,14 @@ export function matchLipstickByUndertone(r: number, g: number, b: number): strin
 	return UNDERTONE_SHADE_MAP[getUndertone(r, g, b)];
 }
 
-export function getBestMatchedShades(r: number, g: number, b: number): string[] {
+export function getBestMatchedShades(
+	r: number, g: number, b: number,
+	depth = getDepthNameFromRGB(r, g, b), undertone = getUndertone(r, g, b)
+): string[] {
 	const [h] = rgbToHsl(r, g, b);
-	const undertone = getUndertone(r, g, b);
-	const depthIndex = getDepthIndexFromRGB(r, g, b);
-	const preferredToneShades = matchLipstickShadeByTone(r, g, b);
-	const preferredUndertoneShades = matchLipstickByUndertone(r, g, b);
+	const depthIndex = DEPTH_ORDER.indexOf(depth);
+	const preferredToneShades = TONE_SHADE_MAP[`${depth} ${undertone}`];
+	const preferredUndertoneShades = UNDERTONE_SHADE_MAP[undertone];
 
 	return [...shadeCatalog]
 		.map((shade) => {
@@ -346,7 +340,6 @@ const shadeDescriptions: Record<string, string> = {
 	'cherrywood': 'Deep red with warm depth, great for autumn tones.',
 	'moody plum': 'Dark and dramatic, stands out on deep cool complexions.',
 	'oxblood': 'Bold and chic for cool, deep tones.',
-	'caramel blush': 'Sweet and warm, ideal for golden undertones.',
 	'universal red': 'Timeless and flattering on all tones.',
 	'fig': 'Earthy and rich, pairs well with deep neutral skin.',
 	'dark nude': 'Neutral with a hint of depth, ideal for understated looks.'
@@ -358,9 +351,9 @@ export function getShadeDescriptions(shades: string[]): string[] {
 	);
 }
 
-export function getShadeMatchReasons(r: number, g: number, b: number, shades: string[]): string[] {
-	const userDepth = getDepthNameFromRGB(r, g, b);
-	const userUndertone = getUndertone(r, g, b);
-
+export function getShadeMatchReasons(
+	r: number, g: number, b: number, shades: string[],
+	userDepth = getDepthNameFromRGB(r, g, b), userUndertone = getUndertone(r, g, b)
+): string[] {
 	return shades.map((shade, index) => getMatchReasonForShade(userDepth, userUndertone, shade, index));
 }

@@ -34,29 +34,11 @@ describe('shadeCatalogRepository', () => {
 		expect(shades.every((shade) => shade.undertoneAffinities.includes('cool'))).toBe(true);
 	});
 
-	it('returns database rows when the database is configured', async () => {
+	it('keeps local product links even with a database configured', async () => {
 		databaseMock.isDatabaseConfigured.mockReturnValue(true);
-		databaseMock.queryRows.mockResolvedValue([
-			{
-				name: 'test rose',
-				hex: '#cc8899',
-				product_url: 'https://example.com/test-rose',
-				depth_affinities: ['light'],
-				undertone_affinities: ['neutral']
-			}
-		]);
-
 		const shades = await listShadeCatalog({ depth: 'light' });
-
-		expect(databaseMock.queryRows).toHaveBeenCalledOnce();
-		expect(shades).toEqual([
-			{
-				name: 'test rose',
-				hex: '#cc8899',
-				productUrl: 'https://example.com/test-rose',
-				depthAffinities: ['light'],
-				undertoneAffinities: ['neutral']
-			}
-		]);
+		expect(databaseMock.queryRows).not.toHaveBeenCalled();
+		expect(shades.length).toBeGreaterThan(0);
+		expect(shades.every(s => s.productUrl.startsWith('https://'))).toBe(true);
 	});
 });
