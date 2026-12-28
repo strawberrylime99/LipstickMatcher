@@ -4,7 +4,7 @@ export type ShadeUndertone = 'cool' | 'warm' | 'neutral';
 export const TONE_SHADE_MAP: Record<`${ShadeDepth} ${ShadeUndertone}`, string[]> = {
 	'fair cool': ['ice pink', 'frosty rose', 'rosebud', 'cool nude'],
 	'fair neutral': ['shell pink', 'clear gloss', 'pink beige'],
-	'fair warm': ['warm peach', 'soft bronze', 'caramel blush'],
+	'fair warm': ['warm peach', 'soft bronze', 'sunset coral'],
 	'light cool': ['pink beige', 'rosebud', 'cool nude'],
 	'light neutral': ['warm nude', 'rich coral', 'deep rose'],
 	'light warm': ['warm nude', 'soft bronze', 'terracotta'],
@@ -21,6 +21,6 @@ export const TONE_SHADE_MAP: Record<`${ShadeDepth} ${ShadeUndertone}`, string[]>
 
 export const UNDERTONE_SHADE_MAP: Record<ShadeUndertone, string[]> = {
 	cool: ['plum', 'rosebud', 'moody plum'],
-	warm: ['warm nude', 'terracotta', 'caramel blush'],
+	warm: ['warm nude', 'terracotta', 'sunset coral'],
 	neutral: ['pink beige', 'fig', 'clear gloss']
 };

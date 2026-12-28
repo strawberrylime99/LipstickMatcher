@@ -1,5 +1,5 @@
 import type { RgbSample } from './types';
-import { rgbToLab } from '$lib/colorUtils';
+import { getToneNameFromRGB, rgbToLab } from '$lib/colorUtils';
 
 function getChannelMedian(values: number[]): number {
 	const sorted = [...values].sort((a, b) => a - b);
@@ -21,9 +21,19 @@ function averageSamples(samples: RgbSample[]): RgbSample {
 		.map((value) => Math.round(value / samples.length)) as RgbSample;
 }
 
+const MAX_DISTANCE = 11;
+
+export function photosDisagree(samples: RgbSample[]): boolean {
+	return samples.some((a, i) => samples.slice(i + 1).some((b) =>
+		getSampleDistance(a, b) > MAX_DISTANCE || getToneNameFromRGB(...a) !== getToneNameFromRGB(...b)
+	));
+}
+
 export function aggregateRgbSamples(samples: RgbSample[]): RgbSample | null {
 	if (!samples.length) return null;
 	if (samples.length === 1) return samples[0];
+	// Two photos cannot establish a majority. The upper median favors the brighter shot.
+	if (samples.length === 2) return averageSamples(samples);
 
 	const medianSample: RgbSample = [
 		getChannelMedian(samples.map((sample) => sample[0])),
@@ -31,7 +41,7 @@ export function aggregateRgbSamples(samples: RgbSample[]): RgbSample | null {
 		getChannelMedian(samples.map((sample) => sample[2]))
 	];
 
-	const stableSamples = samples.filter((sample) => getSampleDistance(sample, medianSample) <= 11);
+	const stableSamples = samples.filter((sample) => getSampleDistance(sample, medianSample) <= MAX_DISTANCE);
 	const preferredSamples =
 		stableSamples.length >= Math.ceil(samples.length / 2) ? stableSamples : samples;
 

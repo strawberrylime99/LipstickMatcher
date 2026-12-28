@@ -5,7 +5,7 @@
 	import MatchResults from '$lib/components/MatchResults.svelte';
 	import { loadFaceApiModels } from '$lib/analysis/faceModel';
 	import { AnalysisPipelineError, analyzeSelfieImage } from '$lib/analysis/analyzeSelfie';
-	import { aggregateRgbSamples } from '$lib/analysis/aggregateSamples';
+	import { aggregateRgbSamples, photosDisagree } from '$lib/analysis/aggregateSamples';
 	import type { FaceApiModule, RgbSample } from '$lib/analysis/types';
 	import { buildMatchProfile } from '$lib/recommendations/buildMatchProfile';
 	import type { ShadeCatalogEntry } from '$lib/catalog/shades';
@@ -40,11 +40,8 @@
 	let uploadInput: HTMLInputElement | null = null;
 
 	let previewUrls: string[] = [];
-	let sampledHex: string | null = null;
-	let suggestedShades: string[] = [];
-	let shadeReasons: string[] = [];
-	let detectedTone: string | null = null;
-	let detectedUndertone: string | null = null;
+	let result: { rgb: RgbSample; disagreement: boolean } | null = null;
+	let preparing = false;
 
 	let isModelLoading = true;
 	let modelLoadError: string | null = null;
@@ -135,11 +132,7 @@
 	function resetResults() {
 		analysisError = null;
 		analysisNotice = null;
-		sampledHex = null;
-		suggestedShades = [];
-		shadeReasons = [];
-		detectedTone = null;
-		detectedUndertone = null;
+		result = null;
 	}
 
 	function openFileDialog() {
@@ -234,16 +227,8 @@
 	}
 
 	async function createUploadImageElement(file: File): Promise<HTMLImageElement> {
-		const objectUrl = URL.createObjectURL(file);
-
-		try {
-			return await createImageElement(objectUrl);
-		} catch (_error) {
-			const fallbackDataUrl = await readFileAsDataUrl(file);
-			return createImageElement(fallbackDataUrl);
-		} finally {
-			URL.revokeObjectURL(objectUrl);
-		}
+		// The site's image policy allows local data URLs but blocks blob URLs.
+		return createImageElement(await readFileAsDataUrl(file));
 	}
 
 	async function prepareFileForAnalysis(file: File): Promise<PreparedImage> {
@@ -318,7 +303,6 @@
 
 	async function analyzeImages(preparedImages: PreparedImage[], source: UploadSource) {
 		isAnalyzing = true;
-		resetResults();
 		startProgress();
 		track('upload_started', {
 			source,
@@ -377,11 +361,7 @@
 			updateProgress(94, 'Building your lipstick matches...');
 
 			const profile = buildMatchProfile(aggregatedRgb);
-			sampledHex = profile.sampledHex;
-			detectedTone = profile.detectedTone;
-			detectedUndertone = profile.detectedUndertone;
-			suggestedShades = profile.suggestedShades;
-			shadeReasons = profile.shadeReasons;
+			result = { rgb: aggregatedRgb, disagreement: photosDisagree(rgbSamples) };
 
 			if (imageFailures.length) {
 				const successCount = rgbSamples.length;
@@ -401,9 +381,9 @@
 			track('analysis_complete', {
 				source,
 				detectionVariants: detectionVariants.join(','),
-				detectedTone,
-				detectedUndertone,
-				shadeCount: suggestedShades.length,
+				detectedTone: profile.detectedTone,
+				detectedUndertone: profile.detectedUndertone,
+				shadeCount: profile.suggestedShades.length,
 				imageCount: preparedImages.length
 			});
 		} catch (error) {
@@ -424,7 +404,10 @@
 
 	async function handleFiles(fileList: FileList | File[], source: UploadSource) {
 		const files = Array.from(fileList).slice(0, MAX_UPLOADS);
-		if (!files.length) return;
+		if (!files.length || preparing || isAnalyzing) return;
+		preparing = true;
+		resetResults();
+		previewUrls = [];
 
 		try {
 			const preparedImages = await prepareFilesForAnalysis(files);
@@ -439,6 +422,8 @@
 				stage: normalizedError.stage,
 				message: normalizedError.message
 			});
+		} finally {
+			preparing = false;
 		}
 	}
 
@@ -571,15 +556,17 @@
 		{/if}
 	</header>
 
-	<MatchResults
-		{sampledHex}
-		{detectedTone}
-		{detectedUndertone}
-		{suggestedShades}
-		{shadeReasons}
-		shadeCatalog={data.shadeCatalog}
-		on:affiliateclick={(event) => trackAffiliateClick(event.detail.shade, event.detail.position)}
-	/>
+	{#if result}
+		{#key result}
+			<MatchResults
+				rgb={result.rgb}
+				disagreement={result.disagreement}
+				notice={analysisNotice}
+				shadeCatalog={data.shadeCatalog}
+				on:affiliateclick={(event) => trackAffiliateClick(event.detail.shade, event.detail.position)}
+			/>
+		{/key}
+	{/if}
 
 	<section class="why-trust" aria-labelledby="why-trust-title">
 		<h2 id="why-trust-title">What makes the results feel polished</h2>

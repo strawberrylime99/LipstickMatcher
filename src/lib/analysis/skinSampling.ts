@@ -18,16 +18,14 @@ function sampleMedianRgb(
 	const gs: number[] = [];
 	const bs: number[] = [];
 
-	for (let y = y0; y <= y1; y++) {
-		for (let x = x0; x <= x1; x++) {
-			const [r, g, b] = ctx.getImageData(x, y, 1, 1).data;
-			const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-			if (luminance < 25 || luminance > 240) continue;
-
-			rs.push(r);
-			gs.push(g);
-			bs.push(b);
-		}
+	const { data } = ctx.getImageData(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+	for (let i = 0; i < data.length; i += 4) {
+		const r = data[i], g = data[i + 1], b = data[i + 2];
+		const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+		if (luminance < 25 || luminance > 240 || data[i + 3] < 255) continue;
+		rs.push(r);
+		gs.push(g);
+		bs.push(b);
 	}
 
 	if (!rs.length) return null;
@@ -82,50 +80,39 @@ function filterStableSamples(samples: RgbSample[], maxDistance = 11): RgbSample[
 // Sample cheek-first skin regions and only keep nose samples that agree with them.
 export function sampleFaceSkinTone(
 	ctx: CanvasRenderingContext2D,
-	landmarks: Point[],
-	imageWidth: number,
-	imageHeight: number
+	landmarks: Point[]
 ): RgbSample | null {
-	const leftEye = landmarks[36];
-	const rightEye = landmarks[45];
+	// Anchor the sampling grid to the face. Cropping the background must not move it.
 	const nose = landmarks[30];
-	const faceWidth = Math.abs(landmarks[14].x - landmarks[2].x);
-
-	const leftCheekCenter = {
-		x: leftEye.x * 0.68 + nose.x * 0.32,
-		y: leftEye.y * 0.58 + nose.y * 0.42 + imageHeight * 0.018
+	const dx = landmarks[14].x - landmarks[2].x;
+	const dy = landmarks[14].y - landmarks[2].y;
+	const faceWidth = Math.hypot(dx, dy);
+	if (faceWidth < 1) return null;
+	const offset = (p: Point, across: number, down: number): Point => ({
+		x: p.x + across * dx - down * dy,
+		y: p.y + across * dy + down * dx
+	});
+	const sampleRadius = Math.max(2, Math.round(faceWidth * 0.025));
+	const cheekPoints = (eye: Point, side: number) => {
+		const center = {
+			x: eye.x * 0.68 + nose.x * 0.32,
+			y: eye.y * 0.68 + nose.y * 0.32
+		};
+		// Project toward the level of the nose tip, below the under-eye shadow.
+		const down = ((nose.x - center.x) * -dy + (nose.y - center.y) * dx) / (faceWidth ** 2);
+		// Spread the patches vertically and outward to avoid weighting a single highlight.
+		return [
+			offset(center, 0, down * 0.5),
+			offset(center, side * 0.08, down),
+			offset(center, side * 0.055, down + 0.12)
+		];
 	};
-	const rightCheekCenter = {
-		x: rightEye.x * 0.68 + nose.x * 0.32,
-		y: rightEye.y * 0.58 + nose.y * 0.42 + imageHeight * 0.018
-	};
-	const noseCenter = {
-		x: nose.x,
-		y: nose.y + imageHeight * 0.01
-	};
-
-	const sampleRadius = Math.max(4, Math.round(imageWidth * 0.011));
-	const cheekHorizontalOffset = Math.max(sampleRadius, Math.round(faceWidth * 0.04));
-	const cheekVerticalOffset = Math.max(2, Math.round(imageHeight * 0.01));
+	const leftCheekPoints = cheekPoints(landmarks[36], -1);
+	const rightCheekPoints = cheekPoints(landmarks[45], 1);
+	const noseCenter = offset(nose, 0, 0.015);
 	const noseHorizontalOffset = Math.max(2, Math.round(sampleRadius * 0.55));
 	const noseVerticalOffset = Math.max(2, Math.round(sampleRadius * 0.45));
 
-	const leftCheekPoints = [
-		leftCheekCenter,
-		{ x: leftCheekCenter.x - cheekHorizontalOffset, y: leftCheekCenter.y - cheekVerticalOffset },
-		{
-			x: leftCheekCenter.x - Math.round(cheekHorizontalOffset * 0.55),
-			y: leftCheekCenter.y + Math.round(cheekVerticalOffset * 0.45)
-		}
-	];
-	const rightCheekPoints = [
-		rightCheekCenter,
-		{ x: rightCheekCenter.x + cheekHorizontalOffset, y: rightCheekCenter.y - cheekVerticalOffset },
-		{
-			x: rightCheekCenter.x + Math.round(cheekHorizontalOffset * 0.55),
-			y: rightCheekCenter.y + Math.round(cheekVerticalOffset * 0.45)
-		}
-	];
 	const nosePoints = [
 		noseCenter,
 		{ x: noseCenter.x - noseHorizontalOffset, y: noseCenter.y + noseVerticalOffset },

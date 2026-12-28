@@ -2,28 +2,35 @@
 	import { createEventDispatcher, onDestroy, tick } from 'svelte';
 	import type { ShadeCatalogEntry } from '$lib/catalog/shades';
 
-	export let sampledHex: string | null = null;
-	export let detectedTone: string | null = null;
-	export let detectedUndertone: string | null = null;
-	export let suggestedShades: string[] = [];
-	export let shadeReasons: string[] = [];
+	import type { RgbSample } from '$lib/analysis/types';
+	import { getDepthNameFromRGB, getUndertone, getBestMatchedShades, getShadeMatchReasons, rgbToHex } from '$lib/colorUtils';
+
+	export let rgb: RgbSample;
+	export let disagreement: boolean;
+	export let notice: string | null;
 	export let shadeCatalog: Record<string, ShadeCatalogEntry> = {};
 
 	const dispatch = createEventDispatcher<{
 		affiliateclick: { shade: string; position: number };
 	}>();
 
-	$: hasResults = Boolean(sampledHex || detectedTone || detectedUndertone || suggestedShades.length > 0);
-	let isOpen = false;
-	let lastResultSignature = '';
+	// The parent keys this dialog by completed analysis, even when the same shades win.
+	let isOpen = true;
 	let dialogElement: HTMLDivElement | null = null;
 	let closeButtonElement: HTMLButtonElement | null = null;
 	let previousActiveElement: HTMLElement | null = null;
+	const originalDepth = getDepthNameFromRGB(...rgb);
+	const originalUndertone = getUndertone(...rgb);
+	const sampledHex = rgbToHex(...rgb);
+	let depth = originalDepth;
+	let undertone = originalUndertone;
+	$: suggestedShades = getBestMatchedShades(...rgb, depth, undertone);
+	$: shadeReasons = getShadeMatchReasons(...rgb, suggestedShades, depth, undertone);
+	$: adjusted = depth !== originalDepth || undertone !== originalUndertone;
 
-	$: resultSignature = suggestedShades.join('|');
-	$: if (hasResults && resultSignature && resultSignature !== lastResultSignature) {
-		isOpen = true;
-		lastResultSignature = resultSignature;
+	function resetEstimate() {
+		depth = originalDepth;
+		undertone = originalUndertone;
 	}
 
 	$: if (typeof document !== 'undefined') {
@@ -51,7 +58,7 @@
 
 		const focusableElements = Array.from(
 			dialogElement.querySelectorAll<HTMLElement>(
-				'button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+				'button:not([disabled]), select, a[href], [tabindex]:not([tabindex="-1"])'
 			)
 		).filter((element) => !element.hasAttribute('disabled'));
 
@@ -82,7 +89,6 @@
 
 <svelte:window on:keydown={handleWindowKeydown} />
 
-{#if hasResults}
 	{#if isOpen}
 		<div class="results-overlay" aria-hidden="true" on:click={closeWidget}></div>
 
@@ -99,7 +105,7 @@
 				<div>
 					<p class="eyebrow">Match complete</p>
 					<h2 id="results-title">Your top lipstick matches are ready</h2>
-					<p class="subcopy">These are the three shades most likely to click right away.</p>
+					<p class="subcopy">Adjust the estimated depth or undertone to update your picks.</p>
 				</div>
 				<button
 					class="close-button"
@@ -123,20 +129,31 @@
 					</div>
 				{/if}
 
-				{#if detectedTone}
-					<div class="metric-card">
-						<h3>Tone</h3>
-						<p>{detectedTone}</p>
-					</div>
-				{/if}
-
-				{#if detectedUndertone}
-					<div class="metric-card">
-						<h3>Undertone</h3>
-						<p>{detectedUndertone}</p>
-					</div>
-				{/if}
+				<label class="metric-card">
+					<span>Depth</span>
+					<select aria-label="Depth" bind:value={depth}>
+						{#each ['fair', 'light', 'medium', 'tan', 'deep'] as option}
+							<option value={option}>{option}</option>
+						{/each}
+					</select>
+				</label>
+				<label class="metric-card">
+					<span>Undertone</span>
+					<select aria-label="Undertone" bind:value={undertone}>
+						{#each ['cool', 'neutral', 'warm'] as option}
+							<option value={option}>{option}</option>
+						{/each}
+					</select>
+				</label>
 			</div>
+			{#if notice}<p class="hint">{notice}</p>{/if}
+			{#if disagreement}
+				<p class="hint">Your photos suggest different coloring. Try another set in even daylight or adjust the estimates above.</p>
+			{/if}
+			{#if adjusted}
+				<button type="button" class="reset" on:click={resetEstimate}>Restore photo estimate</button>
+			{/if}
+			<div class="sr-only" aria-live="polite">{suggestedShades.join(', ')}</div>
 
 			{#if suggestedShades.length > 0}
 				<div class="shade-list-wrap">
@@ -187,12 +204,10 @@
 			View your 3 matches
 		</button>
 	{/if}
-{/if}
 
 <style>
 	:global(body.results-open) {
 		overflow: hidden;
-		touch-action: none;
 	}
 
 	.results-overlay {
@@ -283,9 +298,15 @@
 
 	.metric-grid {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: 0.8rem;
 		margin-top: 1rem;
+	}
+
+	.metric-card:first-child { grid-column: 1 / -1; }
+	@media (min-width: 680px) {
+		.metric-grid { grid-template-columns: repeat(3, 1fr); }
+		.metric-card:first-child { grid-column: auto; }
 	}
 
 	.metric-card {
@@ -295,6 +316,34 @@
 		border: 1px solid #efcfdd;
 	}
 
+	.metric-card select {
+		display: block;
+		width: 100%;
+		font: inherit;
+		font-size: 1rem;
+		text-transform: capitalize;
+		color: #6a2d48;
+		background: white;
+		border: 1px solid #df9ab5;
+		border-radius: 8px;
+		padding: 0.45rem;
+		margin-top: 0.4rem;
+	}
+
+	.reset {
+		background: transparent;
+		color: #782f50;
+		border: 0;
+		text-decoration: underline;
+		font: inherit;
+		cursor: pointer;
+		padding: 0.7rem 0;
+	}
+
+	.hint { color: #6a2d48; font-size: 0.95rem; margin-bottom: 0; }
+	.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+	.metric-card > span,
 	.metric-card h3 {
 		margin: 0;
 		font-size: 0.86rem;
@@ -308,7 +357,7 @@
 		font-weight: 700;
 		font-size: 1.06rem;
 		color: #6a2d48;
-		text-transform: capitalize;
+		text-transform: uppercase;
 	}
 
 	.color-dot,
@@ -471,7 +520,6 @@
 		}
 
 		.metric-grid {
-			grid-template-columns: 1fr;
 			gap: 0.65rem;
 		}
 
