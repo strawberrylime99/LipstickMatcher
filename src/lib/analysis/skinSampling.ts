@@ -44,13 +44,8 @@ function collectSamples(ctx: CanvasRenderingContext2D, points: Point[], radius: 
 		.filter((sample): sample is RgbSample => Boolean(sample));
 }
 
-function averageSamples(samples: RgbSample[]): RgbSample {
-	return samples
-		.reduce(
-			(acc, current) => [acc[0] + current[0], acc[1] + current[1], acc[2] + current[2]],
-			[0, 0, 0] as RgbSample
-		)
-		.map((value) => Math.round(value / samples.length)) as RgbSample;
+function channelMean(samples: RgbSample[], channel: number): number {
+	return samples.reduce((sum, rgb) => sum + rgb[channel], 0) / samples.length;
 }
 
 function getChannelMedian(values: number[]): number {
@@ -119,20 +114,25 @@ export function sampleFaceSkinTone(
 		{ x: noseCenter.x + noseHorizontalOffset, y: noseCenter.y + noseVerticalOffset }
 	];
 
-	const cheekSamples = filterStableSamples([
-		...collectSamples(ctx, leftCheekPoints, sampleRadius),
-		...collectSamples(ctx, rightCheekPoints, sampleRadius)
-	]);
+	// A pooled median can discard the entire darker cheek under side lighting.
+	const left = filterStableSamples(collectSamples(ctx, leftCheekPoints, sampleRadius));
+	const right = filterStableSamples(collectSamples(ctx, rightCheekPoints, sampleRadius));
+	if (left.length < 2 || right.length < 2) return null;
+
+	// Give each cheek equal weight, even if one lost a patch. Round only at the end.
+	const channels = [0, 1, 2];
+	const cheekMean = channels.map((i) =>
+		(channelMean(left, i) + channelMean(right, i)) / 2
+	) as RgbSample;
 	const noseSamples = filterStableSamples(
 		collectSamples(ctx, nosePoints, Math.max(3, sampleRadius - 1)),
 		8
-	);
-	const cheekAverage = cheekSamples.length ? averageSamples(cheekSamples) : null;
-	const compatibleNoseSamples =
-			cheekAverage === null
-				? noseSamples
-				: noseSamples.filter((sample) => getSampleDistance(sample, cheekAverage) <= 6.5);
-	const samples = [...cheekSamples, ...compatibleNoseSamples];
+	).filter((sample) => getSampleDistance(sample, cheekMean) <= 6.5);
 
-	return samples.length ? averageSamples(samples) : null;
+	// Preserve the original total cheek weight relative to compatible nose patches.
+	const cheekWeight = left.length + right.length;
+	return channels.map((i) => {
+		const sum = noseSamples.reduce((total, rgb) => total + rgb[i], cheekMean[i] * cheekWeight);
+		return Math.round(sum / (cheekWeight + noseSamples.length));
+	}) as RgbSample;
 }

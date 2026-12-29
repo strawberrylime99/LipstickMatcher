@@ -35,6 +35,44 @@ describe('skin sampling', () => {
 	face[36] = { x: 90, y: 90 };
 	face[45] = { x: 210, y: 90 };
 
+	const base: RgbSample = [176, 130, 124];
+	const dark: RgbSample = [156, 110, 104];
+	const bright: RgbSample = [196, 150, 144];
+
+	function sample(left: RgbSample[], right: RgbSample[], nose: RgbSample = base) {
+		const ctx = {
+			canvas: { width: 320, height: 320 },
+			getImageData(x: number, y: number) {
+				const row = y < 130 ? 0 : y < 150 ? 1 : 2;
+				const rgb = x < 125 ? left[row] : x > 175 ? right[row] : nose;
+				return { data: rgb ? [...rgb, 255] : [0, 0, 0, 0] };
+			}
+		} as unknown as CanvasRenderingContext2D;
+		return sampleFaceSkinTone(ctx, face);
+	}
+
+	it('balances opposite lighting shifts in either direction', () => {
+		expect(sample([dark, dark, dark], [bright, bright, bright])).toEqual(base);
+		expect(sample([bright, bright, bright], [dark, dark, dark])).toEqual(base);
+	});
+
+	it('keeps equal cheek weight with a missing patch or an isolated highlight', () => {
+		expect(sample([dark, dark], [bright, bright, bright])).toEqual(base);
+		expect(sample([dark, dark, [230, 220, 210]], [bright, bright, bright])).toEqual(base);
+	});
+
+	it('requires two patches per cheek even with a usable nose', () => {
+		expect(sample([], [])).toBeNull();
+		expect(sample([base], [base, base, base])).toBeNull();
+		expect(sample([base, base], [])).toBeNull();
+	});
+
+	it('ignores a conflicting nose and keeps compatible nose samples', () => {
+		expect(sample([base, base], [base, base], [90, 60, 50])).toEqual(base);
+		expect(sample([base, base, base], [base, base, base], [182, 136, 130]))
+			.toEqual([178, 132, 126]);
+	});
+
 	it('keeps identical patches when only the surrounding canvas changes', () => {
 		const getImageData = vi.fn(() => ({ data: [176, 120, 95, 255] }));
 		const canvas = { width: 320, height: 320 };
