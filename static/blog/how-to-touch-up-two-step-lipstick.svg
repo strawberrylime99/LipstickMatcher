@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="620" height="548" viewBox="0 0 620 548" role="img" aria-labelledby="heading note">
+  <title>Which end of the lipstick should you use?</title>
+  <desc id="note">Three illustrated lower lips. Even color needs only optional gloss. Fill a smooth gap with color before gloss. Remove a flaking layer and restart.</desc>
+  <rect width="620" height="548" fill="#fff7f3"/>
+  <g font-family="Arial, sans-serif" fill="#452032">
+    <text id="heading" x="28" y="58" font-size="37" font-weight="700">Color or gloss?</text>
+    <text x="28" y="98" font-size="26">Check the center of your lower lip.</text>
+    <path d="M28 124 H592" stroke="#d4adae" stroke-width="2"/>
+  <g transform="translate(28 147)">
+    <path d="M0 12 Q75 30 150 12 Q78 111 0 12Z" fill="#a82948"/>
+    <path d="M1 12 Q75 29 149 12" fill="none" stroke="#67172c" stroke-width="4"/>
+    <path d="M40 38 Q55 47 66 46" fill="none" stroke="#d85a70" stroke-width="4" stroke-linecap="round"/>
+  </g>
+    <text x="204" y="176" font-size="31" font-weight="700">Even color</text>
+    <text x="204" y="215" font-size="27">Refresh gloss if desired.</text>
+    <path d="M28 245 H592" stroke="#d4adae" stroke-width="2"/>
+  <g transform="translate(28 268)">
+    <path d="M0 12 Q75 30 150 12 Q78 111 0 12Z" fill="#a82948"/>
+    <path d="M1 12 Q75 29 149 12" fill="none" stroke="#67172c" stroke-width="4"/>
+    <path d="M41 20 Q75 24 109 20 Q103 43 74 41 Q47 42 41 20Z" fill="#efb9a9"/>
+  </g>
+    <text x="204" y="297" font-size="31" font-weight="700">Smooth gap</text>
+    <text x="204" y="336" font-size="27">Patch, dry, then gloss.</text>
+    <path d="M28 366 H592" stroke="#d4adae" stroke-width="2"/>
+  <g transform="translate(28 389)">
+    <path d="M0 12 Q75 30 150 12 Q78 111 0 12Z" fill="#a82948"/>
+    <path d="M1 12 Q75 29 149 12" fill="none" stroke="#67172c" stroke-width="4"/>
+    <path d="M25 18 L43 21 50 35 36 31Z M57 22 L79 21 72 46 62 39Z M88 21 L117 18 109 30 99 28 94 42Z M51 44 L61 49 53 54Z M81 38 L87 44 80 52Z" fill="#f3c1b4"/>
+  </g>
+    <text x="204" y="418" font-size="31" font-weight="700">Flaking edges</text>
+    <text x="204" y="457" font-size="27">Remove and reapply.</text>
+    <text x="28" y="520" font-size="24" fill="#704354">Illustrative colors only</text>
+  </g>
+</svg>
